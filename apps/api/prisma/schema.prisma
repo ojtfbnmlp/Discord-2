@@ -1,0 +1,765 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PresenceStatus {
+  ONLINE
+  IDLE
+  DND
+  INVISIBLE
+}
+
+enum RelationshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+enum ChannelType {
+  TEXT
+  VOICE
+  STAGE
+  ANNOUNCEMENT
+  FORUM
+  MEDIA
+}
+
+enum MessageStatus {
+  SENT
+  EDITED
+  DELETED
+}
+
+enum InviteStatus {
+  ACTIVE
+  REVOKED
+  EXPIRED
+}
+
+enum ModerationAction {
+  WARN
+  KICK
+  BAN
+  TIMEOUT
+  UNBAN
+  UNTIMEOUT
+}
+
+enum ShopItemType {
+  AVATAR_DECORATION
+  PROFILE_EFFECT
+  NAMEPLATE
+  BUNDLE
+}
+
+enum TransactionType {
+  EARNED
+  PURCHASE
+  GIFT
+  REFUND
+  REDEEM
+}
+
+enum QuestStatus {
+  AVAILABLE
+  IN_PROGRESS
+  COMPLETED
+  CLAIMED
+  EXPIRED
+}
+
+enum BridgeStatus {
+  PENDING
+  CONNECTED
+  PAUSED
+  ERROR
+  DISCONNECTED
+}
+
+model User {
+  id              String           @id @default(cuid())
+  email           String           @unique
+  username        String           @unique
+  displayName     String
+  passwordHash    String
+  emailVerifiedAt DateTime?
+  birthday        DateTime?
+  avatarUrl       String?
+  bannerUrl       String?
+  accentColor     String?
+  bio             String?
+  pronouns        String?
+  customStatus    String?
+  status          PresenceStatus   @default(ONLINE)
+  orbBalance      Int              @default(0)
+  isBot           Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  sessions        Session[]
+  factors         AuthFactor[]
+  recoveryCodes   RecoveryCode[]
+  memberships     ServerMember[]
+  ownedServers    Server[]         @relation("ServerOwner")
+  relationships   Relationship[]   @relation("RelationshipOwner")
+  relatedTo       Relationship[]   @relation("RelationshipTarget")
+  messages        Message[]
+  reactions       Reaction[]
+  dmParticipants  DmParticipant[]
+  inventory       InventoryItem[]
+  wishlist        WishlistItem[]
+  transactions    OrbTransaction[]
+  connections     UserConnection[]
+  notifications   UserNotification[]
+  settings        UserSettings?
+  questProgress   QuestProgress[]
+  notes           UserNote[]
+  reports         Report[]         @relation("ReportAuthor")
+  auditActions    AuditLog[]       @relation("AuditActor")
+  eventRsvps      EventRsvp[]
+  boosts          ServerBoost[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  userId       String
+  refreshHash  String
+  userAgent    String?
+  ipAddress    String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, expiresAt])
+}
+
+model AuthFactor {
+  id          String   @id @default(cuid())
+  userId      String
+  type        String
+  secret      String
+  verifiedAt  DateTime?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model RecoveryCode {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model Relationship {
+  id          String             @id @default(cuid())
+  ownerId     String
+  targetId    String
+  status      RelationshipStatus @default(PENDING)
+  createdAt   DateTime           @default(now())
+  owner       User               @relation("RelationshipOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  target      User               @relation("RelationshipTarget", fields: [targetId], references: [id], onDelete: Cascade)
+  @@unique([ownerId, targetId])
+  @@index([targetId, status])
+}
+
+model Server {
+  id              String          @id @default(cuid())
+  ownerId         String
+  name            String
+  description     String?
+  iconUrl         String?
+  bannerUrl       String?
+  vanityCode      String?         @unique
+  isCommunity     Boolean         @default(false)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  owner           User            @relation("ServerOwner", fields: [ownerId], references: [id])
+  members         ServerMember[]
+  roles           Role[]
+  categories      ChannelCategory[]
+  channels        Channel[]
+  invites         Invite[]
+  auditLogs       AuditLog[]
+  moderationCases ModerationCase[]
+  automodRules    AutomodRule[]
+  events          ServerEvent[]
+  boosts          ServerBoost[]
+  bridge          BridgeConnection?
+}
+
+model ServerMember {
+  id             String   @id @default(cuid())
+  serverId       String
+  userId         String
+  nickname       String?
+  joinedAt       DateTime @default(now())
+  mutedUntil     DateTime?
+  serverDeafened Boolean  @default(false)
+  server         Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles          UserRole[]
+  @@unique([serverId, userId])
+  @@index([serverId, joinedAt])
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  serverId    String
+  name        String
+  color       String       @default("#949BA4")
+  permissions BigInt       @default(0)
+  position    Int          @default(0)
+  isDefault   Boolean      @default(false)
+  server      Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  members     UserRole[]
+  overwrites  PermissionOverwrite[]
+  @@unique([serverId, name])
+  @@index([serverId, position])
+}
+
+model UserRole {
+  memberId String
+  roleId   String
+  assignedAt DateTime @default(now())
+  member   ServerMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  role     Role         @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@id([memberId, roleId])
+}
+
+model ChannelCategory {
+  id        String    @id @default(cuid())
+  serverId  String
+  name      String
+  position  Int       @default(0)
+  collapsed Boolean   @default(false)
+  server    Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channels  Channel[]
+  @@index([serverId, position])
+}
+
+model Channel {
+  id             String           @id @default(cuid())
+  serverId       String
+  categoryId     String?
+  name           String
+  topic          String?
+  type           ChannelType      @default(TEXT)
+  position       Int              @default(0)
+  slowmodeSeconds Int             @default(0)
+  nsfw           Boolean          @default(false)
+  archivedAt     DateTime?
+  createdAt      DateTime         @default(now())
+  server         Server           @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  category       ChannelCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  messages       Message[]
+  overwrites     PermissionOverwrite[]
+  readStates     ReadState[]
+  pins           PinnedMessage[]
+  events         ServerEvent[]
+  bridgeMaps     BridgeChannelMap[]
+  @@index([serverId, categoryId, position])
+}
+
+model PermissionOverwrite {
+  id        String  @id @default(cuid())
+  channelId String
+  roleId    String
+  allow     BigInt  @default(0)
+  deny      BigInt  @default(0)
+  channel   Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  role      Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@unique([channelId, roleId])
+}
+
+model Invite {
+  id         String       @id @default(cuid())
+  code       String       @unique
+  serverId   String
+  channelId  String?
+  creatorId  String
+  maxUses    Int?
+  uses       Int          @default(0)
+  expiresAt  DateTime?
+  temporary  Boolean      @default(false)
+  status     InviteStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now())
+  server     Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  @@index([serverId, status])
+}
+
+model Message {
+  id              String        @id @default(cuid())
+  channelId       String?
+  conversationId  String?
+  authorId        String
+  content         String        @db.Text
+  status          MessageStatus @default(SENT)
+  replyToId       String?
+  editedAt        DateTime?
+  deletedAt       DateTime?
+  pinnedAt        DateTime?
+  createdAt       DateTime      @default(now())
+  channel         Channel?      @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  author          User          @relation(fields: [authorId], references: [id])
+  replyTo         Message?      @relation("MessageReplies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies         Message[]     @relation("MessageReplies")
+  conversation    DmConversation? @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  attachments     Attachment[]
+  reactions       Reaction[]
+  pins            PinnedMessage[]
+  poll            Poll?
+  bridgeMappings  BridgeMessageMap[]
+  @@index([channelId, createdAt])
+  @@index([conversationId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  messageId    String
+  storageKey   String
+  filename     String
+  contentType  String
+  sizeBytes    BigInt
+  width        Int?
+  height       Int?
+  altText      String?
+  spoiler      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  message      Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+}
+
+model Reaction {
+  messageId String
+  userId    String
+  emoji     String
+  createdAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId, emoji])
+}
+
+model PinnedMessage {
+  channelId String
+  messageId String
+  pinnedBy  String
+  pinnedAt  DateTime @default(now())
+  channel   Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@id([channelId, messageId])
+}
+
+model DmConversation {
+  id        String          @id @default(cuid())
+  isGroup   Boolean         @default(false)
+  name      String?
+  createdAt DateTime        @default(now())
+  members   DmParticipant[]
+  messages  Message[]
+}
+
+model DmParticipant {
+  conversationId String
+  userId         String
+  joinedAt       DateTime       @default(now())
+  conversation   DmConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([conversationId, userId])
+}
+
+model ReadState {
+  channelId      String
+  userId         String
+  lastMessageId  String?
+  lastReadAt     DateTime @default(now())
+  mentionCount   Int      @default(0)
+  mutedUntil     DateTime?
+  channel        Channel  @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  @@id([channelId, userId])
+}
+
+model UserSettings {
+  userId          String   @id
+  theme           String   @default("dark")
+  messageDensity  String   @default("cozy")
+  reducedMotion   Boolean  @default(false)
+  locale          String   @default("vi")
+  notificationJson Json   @default("{}")
+  keybindsJson     Json   @default("{}")
+  privacyJson      Json   @default("{}")
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserConnection {
+  id              String   @id @default(cuid())
+  userId          String
+  provider        String
+  providerUserId  String
+  profileJson     Json     @default("{}")
+  createdAt       DateTime @default(now())
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([userId, provider])
+}
+
+model UserNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  payload   Json
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, readAt, createdAt])
+}
+
+model UserNote {
+  ownerId   String
+  targetId  String
+  note      String   @db.Text
+  updatedAt DateTime @updatedAt
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  @@id([ownerId, targetId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  serverId   String
+  actorId    String?
+  action     String
+  targetId   String?
+  changes    Json     @default("{}")
+  createdAt  DateTime @default(now())
+  server     Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  @@index([serverId, createdAt])
+}
+
+model ModerationCase {
+  id         String   @id @default(cuid())
+  serverId   String
+  action     ModerationAction
+  actorId    String
+  targetId   String
+  reason     String?
+  expiresAt  DateTime?
+  createdAt  DateTime @default(now())
+  server     Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  @@index([serverId, targetId, createdAt])
+}
+
+model AutomodRule {
+  id          String   @id @default(cuid())
+  serverId    String
+  name        String
+  enabled     Boolean  @default(true)
+  triggerType String
+  config      Json
+  action      Json
+  createdAt   DateTime @default(now())
+  server      Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+}
+
+model ServerEvent {
+  id          String   @id @default(cuid())
+  serverId    String
+  channelId   String?
+  creatorId   String
+  name        String
+  description String?
+  startsAt    DateTime
+  endsAt      DateTime?
+  location    String?
+  createdAt   DateTime @default(now())
+  server      Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channel     Channel? @relation(fields: [channelId], references: [id], onDelete: SetNull)
+  rsvps       EventRsvp[]
+}
+
+model EventRsvp {
+  eventId   String
+  userId    String
+  createdAt DateTime @default(now())
+  event     ServerEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([eventId, userId])
+}
+
+model ServerBoost {
+  id        String   @id @default(cuid())
+  serverId  String
+  userId    String
+  createdAt DateTime @default(now())
+  server    Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([serverId, userId])
+}
+
+model Product {
+  id             String             @id @default(cuid())
+  name           String
+  description    String             @db.Text
+  type           ShopItemType
+  price          Int
+  oldPrice       Int?
+  assetKey       String?
+  active         Boolean            @default(true)
+  availableFrom  DateTime?
+  availableUntil DateTime?
+  createdAt      DateTime           @default(now())
+  variants       ProductVariant[]
+  collections    CollectionProduct[]
+  bundleItems    BundleItem[]
+  inventory      InventoryItem[]
+  wishlists      WishlistItem[]
+  @@index([type, active, availableFrom])
+}
+
+model ProductVariant {
+  id        String  @id @default(cuid())
+  productId String
+  name      String
+  color     String?
+  assetKey  String?
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}
+
+model ShopCollection {
+  id          String              @id @default(cuid())
+  slug        String              @unique
+  name        String
+  description String?
+  heroAsset   String?
+  position    Int                 @default(0)
+  active      Boolean             @default(true)
+  products    CollectionProduct[]
+  bundles     Bundle[]
+}
+
+model CollectionProduct {
+  collectionId String
+  productId    String
+  position     Int      @default(0)
+  collection   ShopCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  product      Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@id([collectionId, productId])
+}
+
+model Bundle {
+  id           String   @id @default(cuid())
+  collectionId String?
+  name         String
+  price        Int
+  active       Boolean  @default(true)
+  collection   ShopCollection? @relation(fields: [collectionId], references: [id], onDelete: SetNull)
+  items        BundleItem[]
+}
+
+model BundleItem {
+  bundleId  String
+  productId String
+  bundle    Bundle  @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@id([bundleId, productId])
+}
+
+model InventoryItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  variantId String?
+  equipped  Boolean  @default(false)
+  serverId  String?
+  acquiredAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+  @@index([userId, equipped, serverId])
+}
+
+model WishlistItem {
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  @@id([userId, productId])
+}
+
+model OrbTransaction {
+  id        String          @id @default(cuid())
+  userId    String
+  type      TransactionType
+  amount    Int
+  reason    String
+  reference String?
+  createdAt DateTime        @default(now())
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, createdAt])
+}
+
+model RedeemCode {
+  id          String   @id @default(cuid())
+  codeHash    String   @unique
+  rewardOrbs  Int      @default(0)
+  productId   String?
+  maxUses     Int      @default(1)
+  uses        Int      @default(0)
+  expiresAt   DateTime?
+}
+
+model ShopBanner {
+  id        String   @id @default(cuid())
+  title     String
+  assetKey  String
+  href      String?
+  startsAt  DateTime?
+  endsAt    DateTime?
+  position  Int      @default(0)
+  active    Boolean  @default(true)
+}
+
+model Discount {
+  id        String   @id @default(cuid())
+  productId String?
+  percent   Int
+  startsAt  DateTime
+  endsAt    DateTime
+  active    Boolean  @default(true)
+}
+
+model Quest {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  kind        String
+  goal        Int
+  rewardOrbs  Int      @default(0)
+  productId   String?
+  startsAt    DateTime
+  endsAt      DateTime
+  active      Boolean  @default(true)
+  progress    QuestProgress[]
+}
+
+model QuestProgress {
+  id          String      @id @default(cuid())
+  userId      String
+  questId     String
+  progress    Int         @default(0)
+  status      QuestStatus @default(AVAILABLE)
+  claimedAt   DateTime?
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest       Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+  @@unique([userId, questId])
+}
+
+model Report {
+  id          String   @id @default(cuid())
+  authorId    String
+  targetType  String
+  targetId    String
+  reason      String
+  status      String   @default("OPEN")
+  createdAt   DateTime @default(now())
+  author      User     @relation("ReportAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  @@index([status, createdAt])
+}
+
+model Poll {
+  id        String       @id @default(cuid())
+  messageId String       @unique
+  question  String
+  endsAt    DateTime?
+  message   Message      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  options   PollOption[]
+}
+
+model PollOption {
+  id       String     @id @default(cuid())
+  pollId   String
+  label    String
+  position Int
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes    PollVote[]
+  @@unique([pollId, position])
+}
+
+model PollVote {
+  optionId  String
+  userId    String
+  createdAt DateTime @default(now())
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  @@id([optionId, userId])
+}
+
+model BridgeConnection {
+  id             String       @id @default(cuid())
+  serverId       String       @unique
+  discordGuildId String
+  status         BridgeStatus @default(PENDING)
+  twoWay         Boolean      @default(false)
+  connectedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  server         Server       @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  channelMaps    BridgeChannelMap[]
+  webhooks       BridgeWebhook[]
+  oauthToken     DiscordOAuthToken?
+  logs           BridgeLog[]
+}
+
+model BridgeChannelMap {
+  id                String @id @default(cuid())
+  connectionId      String
+  channelId         String
+  discordChannelId  String
+  direction         String @default("BOTH")
+  connection        BridgeConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  channel           Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, channelId])
+  @@unique([connectionId, discordChannelId])
+}
+
+model BridgeMessageMap {
+  id                String   @id @default(cuid())
+  connectionId      String
+  messageId         String
+  discordMessageId  String
+  createdAt         DateTime @default(now())
+  message           Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  @@unique([connectionId, discordMessageId])
+  @@index([messageId])
+}
+
+model BridgeWebhook {
+  id             String @id @default(cuid())
+  connectionId   String
+  discordId      String @unique
+  channelId      String
+  encryptedToken String
+  connection     BridgeConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+}
+
+model DiscordOAuthToken {
+  id                  String @id @default(cuid())
+  connectionId        String @unique
+  encryptedAccess     String
+  encryptedRefresh    String
+  expiresAt           DateTime
+  connection          BridgeConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+}
+
+model BridgeLog {
+  id           String   @id @default(cuid())
+  connectionId String
+  level        String
+  message      String
+  createdAt    DateTime @default(now())
+  connection   BridgeConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  @@index([connectionId, createdAt])
+}

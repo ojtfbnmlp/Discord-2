@@ -1,0 +1,12 @@
+{
+  "name": "PulseCord Community",
+  "short_name": "PulseCord",
+  "description": "A place to hang out with your community.",
+  "theme_color": "#1e1f22",
+  "background_color": "#1e1f22",
+  "display": "standalone",
+  "start_url": "/",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

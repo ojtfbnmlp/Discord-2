@@ -6,3 +6,11 @@ build/
 .gradle/
 local.properties
 **/GeneratedPluginRegistrant.*
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.DS_Store

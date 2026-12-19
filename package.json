@@ -1,0 +1,25 @@
+{
+  "name": "pulsecord",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": [
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,magenta \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:web": "npm run dev -w @pulsecord/web",
+    "dev:api": "npm run dev -w @pulsecord/api",
+    "build": "npm run build -w @pulsecord/api && npm run build -w @pulsecord/web",
+    "test": "npm run test -w @pulsecord/api && npm run test -w @pulsecord/web",
+    "db:generate": "npm run db:generate -w @pulsecord/api",
+    "db:migrate": "npm run db:migrate -w @pulsecord/api",
+    "db:seed": "npm run db:seed -w @pulsecord/api"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
