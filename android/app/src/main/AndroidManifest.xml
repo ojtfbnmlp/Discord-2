@@ -7,7 +7,7 @@
     <application
         android:label="PulseCord"
         android:name="${applicationName}"
-        android:icon="@drawable/launch_background">
+        android:icon="@drawable/pulsecord_icon">
         <activity
             android:name=".MainActivity"
             android:exported="true"
